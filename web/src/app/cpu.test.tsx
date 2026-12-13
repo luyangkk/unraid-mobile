@@ -11,17 +11,17 @@ function cpuSample(second: number, usage: number | null = 25): SystemSnapshot {
     cpuLogicalProcessors: [{ id: 0, usage }, { id: 2, usage: null, reason: "Collecting CPU baseline" }, { id: 10, usage: 100 }] };
 }
 
-// disclosure locates the CPU summary independently of diagnostics disclosures.
-function disclosure(host: HTMLElement) {
-  const summary = [...host.querySelectorAll("summary")].find((node) => node.textContent?.startsWith("CPU details"));
-  expect(summary, "CPU details summary must exist").toBeDefined();
-  return summary!.parentElement as HTMLDetailsElement;
+function cpuPanel(host: HTMLElement) {
+  const panel = host.querySelector<HTMLElement>('[aria-label="CPU"]');
+  expect(panel).not.toBeNull();
+  expect(panel!.closest("details")).toBeNull();
+  return panel!;
 }
 
 // assertSampled checks the CPU-local timestamp and its live or retained-sample emphasis.
-function assertSampled(details: HTMLDetailsElement, timestamp: string, display: string, stale = false) {
+function assertSampled(details: HTMLElement, timestamp: string, display: string, stale = false) {
   const time = details.querySelector("time");
-  expect(time, "sampling time must be inside expanded CPU details").not.toBeNull();
+  expect(time, "sampling time must be inside inline CPU details").not.toBeNull();
   expect(time!.getAttribute("datetime")).toBe(timestamp);
   expect(time!.textContent).toBe(display);
   expect(time!.parentElement?.textContent).toBe(`Sampled ${display}`);
@@ -30,14 +30,6 @@ function assertSampled(details: HTMLDetailsElement, timestamp: string, display: 
   return time!;
 }
 
-// expand exercises the native toggle boundary and explicitly waits for its task.
-async function expand(host: HTMLElement) {
-  const details = disclosure(host);
-  await act(async () => details.querySelector("summary")!.click());
-  await settle();
-  expect(details.open).toBe(true);
-  return details;
-}
 
 // chooseWindow preserves real native radio focus during controlled selection.
 async function chooseWindow(host: HTMLElement, seconds: number) {
@@ -48,18 +40,18 @@ async function chooseWindow(host: HTMLElement, seconds: number) {
   return radio!;
 }
 
-it("preserves disclosure/radio identity, focus and buffers across samples, repeated selection and themes", async () => {
+it("preserves cpuPanel/radio identity, focus and buffers across samples, repeated selection and themes", async () => {
   const app = await mountApp();
   try {
     await app.emit(cpuSample(1, 0));
-    const details = await expand(app.host);
+    const details = cpuPanel(app.host);
     const time = assertSampled(details, "2026-10-26T00:00:01.000Z", "2026-10-26 00:00:01 UTC");
-    const summary = details.querySelector("summary")!;
-    await act(async () => summary.focus());
+    const control = details.querySelector<HTMLInputElement>("input:checked")!;
+    await act(async () => control.focus());
     await app.emit(cpuSample(2, 50));
     expect(assertSampled(details, "2026-10-26T00:00:02.000Z", "2026-10-26 00:00:02 UTC")).toBe(time);
-    expect(disclosure(app.host)).toBe(details);
-    expect(document.activeElement).toBe(summary);
+    expect(cpuPanel(app.host)).toBe(details);
+    expect(document.activeElement).toBe(control);
     const radio = await chooseWindow(app.host, 10);
     const count = app.requests.length;
     const networkCurve = app.host.querySelector('svg[aria-label*="Receive"]')!.outerHTML;
@@ -70,7 +62,7 @@ it("preserves disclosure/radio identity, focus and buffers across samples, repea
     await act(async () => window.dispatchEvent(new StorageEvent("storage", { key: "unraid-mobile.theme", newValue: "light" })));
     await app.emit(cpuSample(3, 75));
     expect(assertSampled(details, "2026-10-26T00:00:03.000Z", "2026-10-26 00:00:03 UTC")).toBe(time);
-    expect(disclosure(app.host)).toBe(details);
+    expect(cpuPanel(app.host)).toBe(details);
     expect(document.activeElement).toBe(radio);
     expect(radio.checked).toBe(true);
     expect(app.host.textContent).toContain("Last 10s");
@@ -81,18 +73,17 @@ it("preserves disclosure/radio identity, focus and buffers across samples, repea
   } finally { await app.dispose(); }
 });
 
-it("retains open state, selected window and complete aggregate history across tabs and reset on remount", async () => {
+it("retains selected window and complete aggregate history across tabs and reset on remount", async () => {
   const app = await mountApp();
   try {
     await app.emit(cpuSample(1));
     await app.emit(cpuSample(2, 50));
-    await expand(app.host);
     await chooseWindow(app.host, 30);
     const curve = app.host.querySelector('svg[aria-label*="CPU"]')!.outerHTML;
     for (const tab of ["Docker", "VM", "Storage"]) {
       await app.navigate(tab);
       await app.navigate("Home");
-      expect(disclosure(app.host).open).toBe(true);
+      expect(cpuPanel(app.host).querySelector("fieldset")).not.toBeNull();
       expect(app.host.querySelector<HTMLInputElement>('input[name="cpu-window"][value="30"]')?.checked).toBe(true);
       expect(app.host.querySelector('svg[aria-label*="CPU"]')?.outerHTML).toBe(curve);
     }
@@ -102,7 +93,7 @@ it("retains open state, selected window and complete aggregate history across ta
   } finally { await app.dispose(); }
   const fresh = await mountApp();
   try {
-    expect(disclosure(fresh.host).open).toBe(false);
+    expect(cpuPanel(fresh.host).querySelector("fieldset")).not.toBeNull();
     expect(fresh.host.querySelector<HTMLInputElement>('input[name="cpu-window"][value="60"]')?.checked).toBe(true);
     expect(fresh.host.querySelector('svg[aria-label*="CPU"]')).toBeNull();
   } finally { await fresh.dispose(); }
@@ -123,7 +114,7 @@ it("keeps null/gap breaks, rejects duplicate/out-of-order samples and selects ex
     await app.emit(cpuSample(21, 90));
     await app.emit(cpuSample(20, 99));
     expect(app.host.querySelector('svg[aria-label*="CPU"]')?.outerHTML).toBe(curve);
-    const details = await expand(app.host);
+    const details = cpuPanel(app.host);
     const time = assertSampled(details, "2026-10-26T00:00:21.000Z", "2026-10-26 00:00:21 UTC");
     await act(async () => window.dispatchEvent(new Event("offline")));
     await settle();
@@ -132,8 +123,8 @@ it("keeps null/gap breaks, rejects duplicate/out-of-order samples and selects ex
     await chooseWindow(app.host, 10);
     expect(app.host.querySelectorAll('svg[aria-label*="CPU"] polyline')).toHaveLength(1);
     expect(app.host.textContent).toContain("Showing the last sample");
-    expect(disclosure(app.host).closest("section")!.parentElement?.className).not.toContain("opacity");
-    expect(disclosure(app.host).closest("section")!.querySelector(".opacity-60")).toBeNull();
+    expect(cpuPanel(app.host).closest("section")!.parentElement?.className).not.toContain("opacity");
+    expect(cpuPanel(app.host).closest("section")!.querySelector(".opacity-60")).toBeNull();
     await chooseWindow(app.host, 60);
     expect(app.host.querySelector('svg[aria-label*="CPU"]')?.outerHTML).toBe(curve);
     expect(assertSampled(details, "2026-10-26T00:00:21.000Z", "2026-10-26 00:00:21 UTC", true)).toBe(time);
@@ -149,7 +140,7 @@ it("keeps preferences/focus through refresh failure and recovery while splitting
   try {
     await app.emit(cpuSample(1, 0));
     await app.emit(cpuSample(2, 50));
-    const details = await expand(app.host);
+    const details = cpuPanel(app.host);
     const radio = await chooseWindow(app.host, 30);
     const curve = app.host.querySelector('svg[aria-label*="CPU"]')!.outerHTML;
     const time = assertSampled(details, "2026-10-26T00:00:02.000Z", "2026-10-26 00:00:02 UTC");
@@ -160,14 +151,14 @@ it("keeps preferences/focus through refresh failure and recovery while splitting
     await act(async () => app.host.querySelector<HTMLButtonElement>('[aria-label="Refresh status"]')!.click());
     await settle();
     expect(assertSampled(details, "2026-10-26T00:00:02.000Z", "2026-10-26 00:00:02 UTC", true)).toBe(time);
-    expect(disclosure(app.host)).toBe(details);
+    expect(cpuPanel(app.host)).toBe(details);
     expect(document.activeElement).toBe(radio);
     expect(app.requests.filter(({ url }) => url.endsWith("/system"))).toHaveLength(snapshots + 1);
     expect(app.requests.filter(({ url }) => url.endsWith("/events"))).toHaveLength(streams);
     await act(async () => rejectRefresh(new Error("CPU refresh unavailable")));
     await settle();
     expect(assertSampled(details, "2026-10-26T00:00:02.000Z", "2026-10-26 00:00:02 UTC", true)).toBe(time);
-    expect(disclosure(app.host)).toBe(details);
+    expect(cpuPanel(app.host)).toBe(details);
     expect(document.activeElement).toBe(radio);
     expect(app.host.querySelector('svg[aria-label*="CPU"]')?.outerHTML).toBe(curve);
     expect(app.host.textContent).toContain("Showing the last sample");
@@ -183,7 +174,7 @@ it("keeps preferences/focus through refresh failure and recovery while splitting
     await app.emit(cpuSample(11, 25));
     await app.emit(cpuSample(12, 75));
     expect(assertSampled(details, "2026-10-26T00:00:12.000Z", "2026-10-26 00:00:12 UTC")).toBe(time);
-    expect(disclosure(app.host)).toBe(details);
+    expect(cpuPanel(app.host)).toBe(details);
     expect(radio.checked).toBe(true);
     expect(app.host.querySelectorAll('svg[aria-label*="CPU"] polyline')).toHaveLength(2);
     expect(app.host.textContent).not.toContain("Showing the last sample");
@@ -195,18 +186,17 @@ it("hides unavailable System metrics and independently restarts CPU history on c
   try {
     await app.emit(cpuSample(1));
     await app.emit(cpuSample(2));
-    await expand(app.host);
     await chooseWindow(app.host, 10);
     await app.emit({ ...cpuSample(3), available: false, reason: "Host unavailable" });
     expect(app.host.textContent).toContain("Host unavailable");
     expect(app.host.querySelector('svg[aria-label*="CPU"]')).toBeNull();
     expect(app.host.querySelector('[role="meter"]')).toBeNull();
     expect(app.host.querySelector('input[name="cpu-window"]')).toBeNull();
-    expect([...app.host.querySelectorAll("summary")].some((node) => node.textContent?.startsWith("CPU details"))).toBe(false);
+    expect(app.host.querySelector('[aria-label="CPU"]')).toBeNull();
     expect(app.host.textContent).not.toContain("Sampled");
     await app.emit(cpuSample(4, null));
-    expect(disclosure(app.host).open).toBe(true);
-    assertSampled(disclosure(app.host), "2026-10-26T00:00:04.000Z", "2026-10-26 00:00:04 UTC");
+    expect(cpuPanel(app.host).querySelector("fieldset")).not.toBeNull();
+    assertSampled(cpuPanel(app.host), "2026-10-26T00:00:04.000Z", "2026-10-26 00:00:04 UTC");
     expect(app.host.querySelector<HTMLInputElement>('input[value="10"]')?.checked).toBe(true);
     expect(app.host.querySelector('svg[aria-label*="CPU"]')).toBeNull();
     await app.emit(cpuSample(5));
@@ -221,7 +211,6 @@ it.each(["logout", "401"])("clears preferences and protected CPU history after %
   try {
     await app.emit(cpuSample(1));
     await app.emit(cpuSample(2));
-    await expand(app.host);
     await chooseWindow(app.host, 10);
     const signal = app.requests.find(({ url }) => url.endsWith("/events"))?.signal;
     if (reason === "logout") {
@@ -244,7 +233,7 @@ it.each(["logout", "401"])("clears preferences and protected CPU history after %
     });
     await act(async () => app.host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     await settle();
-    expect(disclosure(app.host).open).toBe(false);
+    expect(cpuPanel(app.host).querySelector("fieldset")).not.toBeNull();
     expect(app.host.querySelector<HTMLInputElement>('input[name="cpu-window"][value="60"]')?.checked).toBe(true);
     expect(app.host.querySelector('svg[aria-label*="CPU"]')).toBeNull();
   } finally { await app.dispose(); }

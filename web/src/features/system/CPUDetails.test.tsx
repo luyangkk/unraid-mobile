@@ -13,34 +13,27 @@ const extended = {
   ],
 };
 
-// panel renders the real System consumer so optional extended fields reach the disclosure.
 function panel(snapshot: SystemSnapshot = extended, stale = false) {
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(<SystemPanel snapshot={snapshot} points={[]}
     networkSelection={null} onNetworkSelectionChange={() => {}}
     selectedNetwork={systemSample.networkInterfaces![0]} networkPoints={[]}
-    {...{ cpuDetailsExpanded: true, onCPUDetailsExpandedChange: () => {},
-      cpuWindow: 60, onCPUWindowChange: () => {}, stale }} />);
+    stale={stale} />);
   return host;
 }
 
-it("places a full-width native CPU disclosure between the summary row and Network", () => {
+it("shows CPU, per-processor meters and memory without opening a disclosure", () => {
   const host = panel();
-  const details = host.querySelector<HTMLDetailsElement>("details")!;
-  expect(details, "native CPU details").not.toBeNull();
-  expect(details.open).toBe(true);
-  expect(details.querySelector("summary")?.textContent).toContain("CPU details");
-  expect(details.querySelector("summary")?.textContent).toContain("3 logical CPUs");
-  expect(details.querySelector("summary")?.className).toContain("min-h-11");
-  expect(details.parentElement?.className).not.toContain("grid-cols-2");
-  expect(details.previousElementSibling?.textContent).toContain("Memory");
-  expect(details.nextElementSibling?.textContent).toContain("Network");
-  expect(host.querySelector('[role="dialog"]')).toBeNull();
+  expect([...host.querySelectorAll("h3")].map(title => title.textContent)).toEqual(["CPU", "Memory", "Network"]);
+  expect(host.querySelector("details")).toBeNull();
+  expect(host.querySelector('[aria-label="CPU"] ul')).not.toBeNull();
+  expect(host.textContent).toContain("Available");
+  expect(host.textContent).toContain("Used");
 });
 
 it("shows reported processor facts, wrapping model and a labelled native 10s/30s/60s group", () => {
   const host = panel();
-  const details = host.querySelector("details")!;
+  const details = host.querySelector('[aria-label="CPU"]')!;
   for (const value of ["Processor", extended.cpuInfo.model, "Reported frequency", "2.45", "GHz", "Logical CPUs", "3"])
     expect(details.textContent).toContain(value);
   expect(details.querySelector("dd")?.className).toContain("break-words");
@@ -55,11 +48,11 @@ it("shows reported processor facts, wrapping model and a labelled native 10s/30s
 it.each([
   { timestamp: "2026-10-26T12:34:56.789Z", stale: false, token: "text-text-muted" },
   { timestamp: "2026-10-26T12:34:56Z", stale: true, token: "text-stale-text-muted" },
-])("shows the original sampling instant in expanded CPU details with stale=$stale", ({ timestamp, stale, token }) => {
+])("shows the original sampling instant in inline CPU details with stale=$stale", ({ timestamp, stale, token }) => {
   const host = panel({ ...extended, timestamp }, stale);
-  const details = host.querySelector("details")!;
+  const details = host.querySelector('[aria-label="CPU"]')!;
   const time = details.querySelector("time");
-  expect(time, "sampling time must be inside expanded CPU details").not.toBeNull();
+  expect(time, "sampling time must be inside inline CPU details").not.toBeNull();
   expect(time!.getAttribute("datetime")).toBe(timestamp);
   expect(time!.textContent).toBe("2026-10-26 12:34:56 UTC");
   expect(time!.parentElement?.textContent).toBe("Sampled 2026-10-26 12:34:56 UTC");
@@ -92,7 +85,7 @@ it("sorts stable numeric CPU IDs and exposes fixed 0–100 measurement bars with
 it("keeps legacy CPU summary and gives nearby reasons for missing extended fields", () => {
   const host = panel(systemSample);
   expect(host.textContent).toContain("25.0%");
-  const details = host.querySelector("details")!;
+  const details = host.querySelector('[aria-label="CPU"]')!;
   expect(details, "legacy server still offers CPU details").not.toBeNull();
   expect(details.textContent).toContain("Processor information unavailable");
   expect(details.textContent).toContain("Reported frequency unavailable");
@@ -106,7 +99,7 @@ it("keeps legacy CPU summary and gives nearby reasons for missing extended field
   });
   expect(unavailable.querySelector("dd")?.textContent).toContain("cpuinfo missing");
   expect(unavailable.querySelectorAll("dd")[1].textContent).toContain("Frequency not reported");
-  expect(unavailable.querySelector("details")?.textContent).toContain("stat IDs missing");
+  expect(unavailable.querySelector('[aria-label="CPU"]')?.textContent).toContain("stat IDs missing");
 });
 
 it("supports 4/16/64 current CPUs without truncating rows or adding per-CPU charts", () => {
@@ -116,8 +109,8 @@ it("supports 4/16/64 current CPUs without truncating rows or adding per-CPU char
     const rows = host.querySelectorAll('ul[aria-label="Logical CPU usage"] li');
     expect(rows).toHaveLength(count);
     if (count === 64) expect(rows[63].textContent).toContain("100.0%");
-    expect(host.querySelector("details svg")).toBeNull();
-    const time = host.querySelector("details time");
+    expect(host.querySelector("li svg")).toBeNull();
+    const time = host.querySelector("time");
     expect(time, "sampling time stays nearby even with 64 logical CPUs").not.toBeNull();
     expect(time!.compareDocumentPosition(rows[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   }

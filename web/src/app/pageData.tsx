@@ -11,8 +11,6 @@ export const PageDataContext = createContext<{
   online: boolean;
   homeDockerExpanded: boolean;
   setHomeDockerExpanded: (expanded: boolean) => void;
-  cpuDetailsExpanded: boolean;
-  setCPUDetailsExpanded: (expanded: boolean) => void;
   cpuWindow: CPUWindow;
   setCPUWindow: (seconds: CPUWindow) => void;
 } | null>(null);

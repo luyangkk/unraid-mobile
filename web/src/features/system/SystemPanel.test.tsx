@@ -143,18 +143,18 @@ it("contains long names and extreme rates inside shrinkable network columns", ()
 it("labels CPU temperature and selected history, with equal-height collecting and SVG states", () => {
   const host = document.createElement("div");
   host.innerHTML = renderToStaticMarkup(<SystemPanel snapshot={sample} points={[]} {...networkProps} />);
-  const cpu = [...host.querySelectorAll("h3")].find((title) => title.textContent === "CPU")!.parentElement!;
+  const cpu = [...host.querySelectorAll("h3")].find((title) => title.textContent === "CPU")!.closest('[aria-label="CPU"]')!;
   expect(cpu.textContent).toContain("CPU temperature");
   expect(cpu.textContent).toContain("Last 60s");
   const placeholder = [...cpu.querySelectorAll("p")].find((node) => node.textContent === "Collecting trend…")!;
-  expect(placeholder.classList.contains("h-10")).toBe(true);
+  expect(placeholder.classList.contains("h-20")).toBe(true);
   expect(placeholder.classList.contains("mt-3")).toBe(true);
   host.innerHTML = renderToStaticMarkup(<SystemPanel snapshot={sample} {...networkProps}
     points={[
       { timestamp: "2026-10-24T00:00:00Z", value: 25 },
       { timestamp: "2026-10-24T00:00:01Z", value: 50 },
     ]} {...{ cpuWindow: 10 }} />);
-  expect(host.querySelector('svg[aria-label*="CPU"]')?.classList.contains("h-10")).toBe(true);
+  expect(host.querySelector('svg[aria-label*="CPU"]')?.classList.contains("h-20")).toBe(true);
   expect(host.textContent).toContain("Last 10s");
   expect(host.textContent).toContain("Collecting history…");
 });

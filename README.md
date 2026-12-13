@@ -21,14 +21,14 @@ summaries. The other pages show the full resource lists and diagnostics. Fixed
 bottom navigation includes safe-area spacing, keyboard focus and current-page
 labels. Unknown client routes offer a return to Home.
 
-CPU details expand inline below CPU/Memory and above Network. The summary keeps
-the logical processor count visible; expanded content shows the reported model,
-frequency and current per-processor usage on fixed 0–100 measurement bars.
+Home shows a full-width CPU trend, processor model, reported frequency,
+logical CPU count and all per-processor meters in two columns. Memory follows
+with usage percentage, used, available and total capacity.
 The 10s/30s/60s radio options filter the existing aggregate CPU trend only.
-Disclosure/window preferences and samples survive Tab changes in Shell memory;
-reload or logout restores closed details and a 60s window. Missing values stay
+Window preferences and samples survive Tab changes in Shell memory;
+reload or logout restores a 60s window. Missing values stay
 unknown, retained samples remain marked stale, and incomplete history is labelled
-collecting. Opening details or changing the window does not add a request or SSE.
+collecting. Changing the window does not add a request or SSE.
 
 `cpuUsage` and `cpuTemperature` remain compatible. New System REST/SSE fields are
 `cpuInfo` (`model`, `reportedFrequencyHz`, `logicalCPUCount`) and
@@ -531,7 +531,7 @@ development Compose configuration is not a production permissions template.
    rates select the same interface and convert `B/s × 8 / 1000` to Kbps. Rates from
    first or invalid samples are unknown. Missing optional metrics and unconfigured
    resources are recorded separately from collection failures.
-   Expand CPU details and compare the processor model and complete numeric logical
+   On Home, compare the processor model and complete numeric logical
    ID set. Observe aggregate and individual usage continuously over matching
    intervals; a single screenshot does not establish rate accuracy.
    Record the mounted cpuinfo frequency reports and their averaging semantics

@@ -13,7 +13,7 @@ const entryClass = "flex min-h-11 items-center justify-end rounded-lg px-2 text-
 export function HomePage() {
   useTabPageEntry("/");
   const { system, foreground, online, homeDockerExpanded, setHomeDockerExpanded,
-    cpuDetailsExpanded, setCPUDetailsExpanded, cpuWindow, setCPUWindow } = usePageData();
+    cpuWindow, setCPUWindow } = usePageData();
   const docker = useDockerSnapshot();
   const vms = useVMSnapshot();
   const storage = useStorageSnapshot();
@@ -25,7 +25,6 @@ export function HomePage() {
         <div>
           {systemStale ? <p role="status" className="mb-2 text-xs text-warning">Showing the last sample. Sampled <time dateTime={system.snapshot.timestamp}>{system.snapshot.timestamp}</time></p> : null}
           <SystemPanel snapshot={system.snapshot} points={system.points} stale={systemStale}
-            cpuDetailsExpanded={cpuDetailsExpanded} onCPUDetailsExpandedChange={setCPUDetailsExpanded}
             cpuWindow={cpuWindow} onCPUWindowChange={setCPUWindow}
             networkSelection={system.networkSelection} onNetworkSelectionChange={system.setNetworkSelection}
             selectedNetwork={system.selectedNetwork!} networkPoints={system.networkPoints} />
